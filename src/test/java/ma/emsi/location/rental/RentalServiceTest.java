@@ -22,6 +22,7 @@ class RentalServiceTest {
         var car = new Car("Dacia", "Logan", "123-A-1", BigDecimal.valueOf(300));
         when(cars.get(1L)).thenReturn(car);
         when(rentals.existsByCarIdAndStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqual(1L, RentalStatus.ACTIVE, LocalDate.parse("2026-10-05"), LocalDate.parse("2026-10-01"))).thenReturn(false);
+        when(rentals.save(any(Rental.class))).thenAnswer(invocation -> invocation.getArgument(0));
         var result = service.create(1L, "Ali", LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-05"));
         assertEquals("Ali", result.getCustomerName()); verify(rentals).save(any(Rental.class));
     }
