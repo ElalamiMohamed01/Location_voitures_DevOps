@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a43">
+  <title>Atlas Drive | Location de voitures</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Atlas Drive, accueil"><span class="brand-mark">A</span><span>atlas<span class="brand-light">drive</span></span></a>
+    <a class="api-link" href="/actuator/health"><span class="status-dot"></span> API en ligne</a>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">LOCATION SIMPLE · ROUTE LIBRE</p>
+        <h1>Votre prochaine<br><span>destination commence ici.</span></h1>
+        <p class="hero-text">Gérez votre flotte et vos réservations depuis un seul endroit.</p>
+      </div>
+      <div class="hero-art" aria-hidden="true"><div class="sun"></div><div class="road"></div><div class="car-art"><div class="car-window"></div><i></i><i></i></div></div>
+      <div class="hero-stats"><div><strong id="car-count">0</strong><span>voitures dans la flotte</span></div><div><strong id="rental-count">0</strong><span>réservations</span></div></div>
+    </section>
+
+    <section class="content-section" aria-labelledby="fleet-title">
+      <div class="section-heading"><div><p class="eyebrow">VOTRE FLOTTE</p><h2 id="fleet-title">Nos voitures</h2></div><button class="button button-primary" id="show-car-form" type="button"><span aria-hidden="true">＋</span> Ajouter une voiture</button></div>
+      <form id="car-form" class="form-panel hidden">
+        <div class="form-heading"><div><p class="eyebrow">NOUVEAU VÉHICULE</p><h3>Ajouter à la flotte</h3></div><button class="icon-button" id="hide-car-form" type="button" aria-label="Fermer">×</button></div>
+        <div class="form-grid">
+          <label>Marque<input name="brand" placeholder="Dacia" maxlength="80" required></label>
+          <label>Modèle<input name="model" placeholder="Logan" maxlength="100" required></label>
+          <label>Immatriculation<input name="registration" placeholder="123-A-1" maxlength="20" required></label>
+          <label>Prix par jour (DH)<input name="dailyRate" type="number" min="0.01" step="0.01" placeholder="300" required></label>
+        </div>
+        <div class="form-actions"><p class="form-message" id="car-message" aria-live="polite"></p><button class="button button-primary" type="submit">Enregistrer la voiture</button></div>
+      </form>
+      <div id="cars" class="car-grid" aria-live="polite"><div class="loading-card">Chargement de la flotte…</div></div>
+    </section>
+
+    <section class="content-section booking-section" aria-labelledby="rentals-title">
+      <div class="section-heading"><div><p class="eyebrow">ORGANISEZ VOS DÉPARTS</p><h2 id="rentals-title">Réservations</h2></div><span class="section-note">Choisissez une voiture et vos dates</span></div>
+      <form id="rental-form" class="booking-form">
+        <label>Voiture<select name="carId" id="rental-car" required><option value="">Chargement des voitures…</option></select></label>
+        <label>Nom du client<input name="customerName" placeholder="Nom complet" maxlength="120" required></label>
+        <label>Début<input name="startDate" id="start-date" type="date" required></label>
+        <label>Fin<input name="endDate" id="end-date" type="date" required></label>
+        <button class="button button-dark" type="submit">Créer la réservation</button>
+      </form>
+      <p id="rental-message" class="form-message booking-message" aria-live="polite"></p>
+      <div id="rentals" class="rental-list" aria-live="polite"><div class="loading-card">Chargement des réservations…</div></div>
+    </section>
+  </main>
+
+  <footer><span>ATLAS DRIVE</span><span>Projet DevOps EMSI · Spring Boot</span><a href="/api/cars">API REST ↗</a></footer>
+  <script src="/app.js" defer></script>
+</body>
+</html>

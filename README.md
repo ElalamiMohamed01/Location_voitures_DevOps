@@ -32,7 +32,7 @@ Sans configuration de base, l'application utilise une base H2 en mémoire. Pour 
 docker compose up --build
 ```
 
-L'API écoute sur `http://localhost:8080`. Liveness/readiness : `/actuator/health/liveness` et `/actuator/health/readiness`. Métriques Prometheus : `/actuator/prometheus`.
+L'interface de gestion s'ouvre sur `http://localhost:8080` ; elle permet d'ajouter des voitures et de créer/annuler des réservations. L'API REST reste accessible sous `/api/cars` et `/api/rentals`. Liveness/readiness : `/actuator/health/liveness` et `/actuator/health/readiness`. Métriques Prometheus : `/actuator/prometheus`.
 
 ## Pipeline GitHub Actions
 
