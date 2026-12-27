@@ -1,0 +1,9 @@
+target/
+.idea/
+*.iml
+.env
+terraform/**/.terraform/
+terraform/**/terraform.tfstate*
+terraform/**/terraform.tfvars
+!terraform/**/*.example.tfvars
+*.log

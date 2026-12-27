@@ -1,0 +1,38 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: location-api
+  labels: { release: monitoring }
+spec:
+  selector: { matchLabels: { app: location-api } }
+  endpoints: [{ port: http, path: /actuator/prometheus, interval: 30s }]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: location-api-alerts
+  labels: { release: monitoring }
+spec:
+  groups:
+    - name: location-api
+      rules:
+        - alert: LocationApiDown
+          expr: up{service="location-api"} == 0
+          for: 2m
+          labels: { severity: critical }
+          annotations: { summary: "API location indisponible", description: "Prometheus ne reçoit plus les métriques de l'API depuis 2 minutes." }
+        - alert: LocationApiHighErrorRate
+          expr: sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 0.001) > 0.05
+          for: 5m
+          labels: { severity: warning }
+          annotations: { summary: "Taux d'erreur HTTP élevé", description: "Plus de 5 % de réponses 5xx pendant 5 minutes." }
+        - alert: LocationApiHighLatency
+          expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket[5m]))) > 0.3
+          for: 5m
+          labels: { severity: warning }
+          annotations: { summary: "Latence API supérieure à 300 ms", description: "Le 95e percentile dépasse la cible pendant 5 minutes." }
+        - alert: LocationApiLowAvailability
+          expr: avg_over_time(up{service="location-api"}[30m]) < 0.995
+          for: 5m
+          labels: { severity: critical }
+          annotations: { summary: "Disponibilité sous la cible 99,5 %", description: "La disponibilité moyenne des 30 dernières minutes est sous la cible." }

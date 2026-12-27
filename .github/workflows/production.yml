@@ -1,0 +1,31 @@
+name: Production deployment
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Immutable Git SHA tag published by CI
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v4
+      - name: Authenticate to AWS with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Configure kubeconfig
+        run: aws eks update-kubeconfig --region "${{ vars.AWS_REGION }}" --name "${{ vars.EKS_CLUSTER_NAME }}"
+      - name: Deploy and wait for rollout
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          kubectl -n production set image deployment/location-api api=ghcr.io/${GITHUB_REPOSITORY,,}:${IMAGE_TAG}
+          kubectl -n production rollout status deployment/location-api --timeout=180s

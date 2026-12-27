@@ -1,0 +1,8 @@
+target
+.git
+.github
+terraform
+ansible
+docs
+*.md
+*.env

@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: location-api
+  labels: { app: location-api }
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector: { matchLabels: { app: location-api } }
+  template:
+    metadata:
+      labels: { app: location-api }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          image: location-voitures:local
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: SPRING_PROFILES_ACTIVE, value: prod }
+            - { name: DATABASE_URL, value: jdbc:postgresql://location-db:5432/location }
+            - name: DATABASE_USERNAME
+              valueFrom: { secretKeyRef: { name: location-db-auth, key: username } }
+            - name: DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: location-db-auth, key: password } }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+          startupProbe: { httpGet: { path: /actuator/health/liveness, port: http }, failureThreshold: 30, periodSeconds: 5 }
+          readinessProbe: { httpGet: { path: /actuator/health/readiness, port: http }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /actuator/health/liveness, port: http }, periodSeconds: 20 }
+      volumes: [{ name: tmp, emptyDir: { sizeLimit: 64Mi } }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: location-api
+  labels: { app: location-api }
+spec:
+  selector: { app: location-api }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: location-api
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [location.example.com]
+      secretName: location-tls
+  rules:
+    - host: location.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: location-api, port: { number: 8080 } } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: location-api }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app: location-api } }

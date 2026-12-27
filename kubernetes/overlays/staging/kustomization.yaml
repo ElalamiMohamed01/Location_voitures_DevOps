@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: staging
+resources:
+  - ../../base
+  - namespace.yaml
+images:
+  - name: location-voitures:local
+    newName: ghcr.io/REMPLACER/location-voitures
+    newTag: develop
+replicas:
+  - name: location-api
+    count: 2
+patches:
+  - target: { kind: Ingress, name: location-api }
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: recette.location.example.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: recette.location.example.com
