@@ -7,14 +7,17 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  packages: write
-  security-events: write
-  id-token: write
 jobs:
-  verify:
+  sonar-config:
     runs-on: ubuntu-latest
-    env:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    outputs:
+      enabled: ${{ secrets.SONAR_TOKEN != '' && vars.SONAR_HOST_URL != '' }}
+    steps:
+      - name: Check Sonar configuration
+        run: echo "Sonar configuration checked"
+  verify:
+    needs: sonar-config
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -26,36 +29,82 @@ jobs:
           cache: maven
       - name: Tests, coverage and quality gate
         run: mvn --batch-mode verify checkstyle:check
+      - name: Scan Maven dependencies
+        run: mvn --batch-mode org.owasp:dependency-check-maven:13.1.0:check -DfailBuildOnCVSS=9
       - name: SonarQube analysis (when configured)
-        if: ${{ env.SONAR_TOKEN != '' && vars.SONAR_HOST_URL != '' }}
+        if: ${{ needs.sonar-config.outputs.enabled == 'true' }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
-        run: mvn --batch-mode sonar:sonar -Dsonar.projectKey=location-voitures
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+        run: |
+          PROJECT_KEY="${SONAR_PROJECT_KEY:-location-voitures}"
+          SONAR_ARGS="-Dsonar.projectKey=${PROJECT_KEY} -Dsonar.host.url=${SONAR_HOST_URL} -Dsonar.qualitygate.wait=true"
+          if [ -n "${SONAR_ORGANIZATION:-}" ]; then
+            SONAR_ARGS="${SONAR_ARGS} -Dsonar.organization=${SONAR_ORGANIZATION}"
+          fi
+          mvn --batch-mode sonar:sonar ${SONAR_ARGS}
       - name: Check for committed secrets
         uses: gitleaks/gitleaks-action@v3.0.0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+      - name: Scan filesystem
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          skip-dirs: .git,target
+          format: sarif
+          output: trivy-fs.sarif
+          exit-code: '1'
+          ignore-unfixed: false
+          vuln-type: os,library
+          severity: CRITICAL
       - name: Build image
         run: docker build -t location-voitures:${{ github.sha }} .
       - name: Scan image
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: location-voitures:${{ github.sha }}
-          format: table
+          format: sarif
+          output: trivy-image.sarif
           exit-code: '1'
-          ignore-unfixed: true
+          ignore-unfixed: false
           vuln-type: os,library
           severity: CRITICAL
+      - name: Upload security and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-reports
+          path: |
+            target/surefire-reports/**
+            target/site/jacoco/**
+            target/checkstyle-result.xml
+            target/dependency-check/**
+            trivy-fs.sarif
+            trivy-image.sarif
+          if-no-files-found: warn
+          retention-days: 14
+  publish-image:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build image for publishing
+        run: docker build -t location-voitures:${{ github.sha }} .
       - name: Login to GitHub Container Registry
-        if: github.event_name == 'push'
         uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish immutable SHA tag
-        if: github.event_name == 'push'
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker tag "location-voitures:${GITHUB_SHA}" "${IMAGE}:${GITHUB_SHA}"
@@ -71,6 +120,9 @@ jobs:
     if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: recette
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: azure/setup-kubectl@v5.2.0

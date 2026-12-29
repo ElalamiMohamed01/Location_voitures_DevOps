@@ -41,7 +41,7 @@ Le workflow `CI-CD` s'exécute sur les pushes vers `main`/`develop` et les pull 
 Après avoir poussé ce dépôt sur GitHub :
 
 1. Protéger `main` et `develop`, exiger une pull request et le workflow `verify` avant fusion.
-2. Ajouter `SONAR_TOKEN` et `SONAR_HOST_URL` si un serveur SonarQube est utilisé.
+2. Pour SonarQube ou SonarCloud, ajouter le secret `SONAR_TOKEN` et la variable `SONAR_HOST_URL`. Pour SonarCloud, ajouter aussi `SONAR_ORGANIZATION`; pour les deux modes, `SONAR_PROJECT_KEY` est facultatif et vaut `location-voitures` par défaut. Le workflow attend le quality gate avec `sonar.qualitygate.wait=true`.
 3. Pour le déploiement AWS, ajouter le secret `AWS_ROLE_ARN` et les variables `AWS_REGION` et `EKS_CLUSTER_NAME` (détails dans `docs/DEPLOIEMENT.md`).
 4. Créer les environnements GitHub `recette` et `production`. Ajouter des reviewers requis à `production` pour que le déploiement manuel soit validé par une personne.
 
