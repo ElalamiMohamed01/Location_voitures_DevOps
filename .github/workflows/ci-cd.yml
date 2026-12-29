@@ -29,7 +29,17 @@ jobs:
           cache: maven
       - name: Tests, coverage and quality gate
         run: mvn --batch-mode verify checkstyle:check
+      - name: Cache Dependency-Check data
+        uses: actions/cache@v5.0.5
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: dependency-check-data-${{ runner.os }}-13.1.0-11.0
+          restore-keys: |
+            dependency-check-data-${{ runner.os }}-13.1.0-
+            dependency-check-data-${{ runner.os }}-
       - name: Scan Maven dependencies
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: mvn --batch-mode org.owasp:dependency-check-maven:13.1.0:check -DfailBuildOnCVSS=9
       - name: SonarQube analysis (when configured)
         if: ${{ needs.sonar-config.outputs.enabled == 'true' }}
