@@ -73,6 +73,7 @@ jobs:
           output: trivy-fs.sarif
           exit-code: '1'
           ignore-unfixed: false
+          limit-severities-for-sarif: 'true'
           vuln-type: os,library
           severity: CRITICAL
       - name: Build image
@@ -85,11 +86,24 @@ jobs:
           output: trivy-image.sarif
           exit-code: '1'
           ignore-unfixed: false
+          limit-severities-for-sarif: 'true'
           vuln-type: os,library
           severity: CRITICAL
+      - name: Generate readable image scan report
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: location-voitures:${{ github.sha }}
+          format: table
+          output: trivy-image-table.txt
+          exit-code: '0'
+          ignore-unfixed: false
+          vuln-type: os,library
+          severity: CRITICAL
+          scanners: vuln,secret
       - name: Upload security and coverage reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: verification-reports
           path: |
@@ -99,6 +113,7 @@ jobs:
             target/dependency-check/**
             trivy-fs.sarif
             trivy-image.sarif
+            trivy-image-table.txt
           if-no-files-found: warn
           retention-days: 14
   publish-image:
