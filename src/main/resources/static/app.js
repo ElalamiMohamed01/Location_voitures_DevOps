@@ -131,4 +131,6 @@ function setDefaultDates() {
 }
 
 setDefaultDates();
-refresh();
+refresh().catch((error) => {
+  showMessage(carsRoot, `Impossible de charger les données : ${error.message}`, true);
+});
