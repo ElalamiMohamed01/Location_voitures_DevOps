@@ -23,5 +23,23 @@
     <plugin><groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId><version>${jacoco.version}</version><executions><execution><goals><goal>prepare-agent</goal></goals></execution><execution><id>report</id><phase>test</phase><goals><goal>report</goal></goals></execution></executions></plugin>
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-checkstyle-plugin</artifactId><version>3.6.0</version><configuration><configLocation>checkstyle.xml</configLocation><includeTestSourceDirectory>true</includeTestSourceDirectory><consoleOutput>true</consoleOutput></configuration></plugin>
     <plugin><groupId>org.owasp</groupId><artifactId>dependency-check-maven</artifactId><version>${dependency-check.version}</version><configuration><failBuildOnCVSS>9</failBuildOnCVSS><formats><format>HTML</format><format>JSON</format><format>XML</format></formats><outputDirectory>${project.build.directory}/dependency-check</outputDirectory><nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable></configuration></plugin>
+    <plugin>
+      <groupId>com.github.spotbugs</groupId>
+      <artifactId>spotbugs-maven-plugin</artifactId>
+      <version>4.9.8.3</version>
+      <configuration>
+        <effort>Max</effort>
+        <threshold>High</threshold>
+        <failOnError>true</failOnError>
+        <xmlOutput>true</xmlOutput>
+        <plugins>
+          <plugin>
+            <groupId>com.h3xstream.findsecbugs</groupId>
+            <artifactId>findsecbugs-plugin</artifactId>
+            <version>1.14.0</version>
+          </plugin>
+        </plugins>
+      </configuration>
+    </plugin>
   </plugins></build>
 </project>

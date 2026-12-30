@@ -3,29 +3,90 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: Immutable Git SHA tag published by CI
+        description: Full SHA of the current main commit published by CI-CD
         required: true
         type: string
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 jobs:
-  deploy-production:
+  verify-release:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      digest: ${{ steps.release.outputs.digest }}
+    steps:
+      - name: Find a successful CI-CD push on main
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main && "$IMAGE_TAG" =~ ^[a-f0-9]{40}$ && "$IMAGE_TAG" == "$GITHUB_SHA" ]] ||
+            { echo "Run on main with the full SHA of that revision." >&2; exit 1; }
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci-cd.yml/runs?branch=main&event=push&status=success&head_sha=$GITHUB_SHA" \
+            --jq ".workflow_runs | map(select(.head_sha == \"$GITHUB_SHA\" and .conclusion == \"success\")) | first | .id // empty")
+          [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "No successful main build for this SHA." >&2; exit 1; }
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-image
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.ci.outputs.run_id }}
+          path: release
+      - name: Check release repository and immutable digest
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=$(cat release/image-reference.txt)
+          digest="${ref##*@}"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ && "$ref" == "ghcr.io/${GITHUB_REPOSITORY,,}@$digest" ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+  deploy-production:
+    needs: verify-release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.EKS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 12
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    # Require a reviewer and a main-only deployment policy in GitHub Settings.
     environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      EKS_CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate AWS settings
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+        run: bash scripts/check-deployment.sh production
       - uses: azure/setup-kubectl@v5.2.0
+        with:
+          version: v1.34.0
       - name: Authenticate to AWS with GitHub OIDC
         uses: aws-actions/configure-aws-credentials@v6.3.3
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: Configure kubeconfig
-        run: aws eks update-kubeconfig --region "${{ vars.AWS_REGION }}" --name "${{ vars.EKS_CLUSTER_NAME }}"
-      - name: Deploy and wait for rollout
         env:
-          IMAGE_TAG: ${{ inputs.image_tag }}
-        run: |
-          kubectl -n production set image deployment/location-api api=ghcr.io/${GITHUB_REPOSITORY,,}:${IMAGE_TAG}
-          kubectl -n production rollout status deployment/location-api --timeout=180s
+          KUBECONFIG: ${{ runner.temp }}/location-production-kubeconfig
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$EKS_CLUSTER_NAME"
+      - name: Deploy and verify readiness in production
+        env:
+          KUBECONFIG: ${{ runner.temp }}/location-production-kubeconfig
+          DIGEST: ${{ needs.verify-release.outputs.digest }}
+        run: bash scripts/rollout.sh production "$DIGEST"
+      - name: Remove temporary kubeconfig
+        if: always()
+        env:
+          KUBECONFIG: ${{ runner.temp }}/location-production-kubeconfig
+        run: rm -f -- "$KUBECONFIG"
